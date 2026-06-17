@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="vi">
+ <head><script src="/_sdk/telemetry_sdk.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đuổi Hình Bắt Chữ</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&amp;display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <style>
+        * { font-family: 'DM Sans', sans-serif; }
+        body { background: linear-gradient(135deg, #1e293b, #0f172a); min-height: calc(100 * min(var(--vh, 1vh), 1vh)); }
+        .card { background: #1e293b; box-shadow: 0 4px 24px rgba(0,0,0,0.4); border-radius: 16px; }
+        .btn-primary { background: #e11d48; }
+        .btn-primary:hover { background: #be123c; transform: translateY(-2px); }
+        .btn-secondary { background: #f59e0b; }
+        .btn-secondary:hover { background: #d97706; transform: translateY(-2px); }
+        .btn-success { background: #10b981; }
+        .btn-success:hover { background: #059669; transform: translateY(-2px); }
+        button { transition: all 0.2s; }
+        .overlay-cell { position: relative; width: 180px; height: 180px; border-radius: 12px; overflow: hidden; }
+        .overlay-cell img { width: 100%; height: 100%; object-fit: cover; }
+        .overlay-cover { position: absolute; inset: 0; background: linear-gradient(135deg, #334155, #1e293b); display: flex; align-items: center; justify-content: center; cursor: pointer; animation: pulse-overlay 2s infinite; }
+        .overlay-cover.revealed { display: none; }
+        @keyframes pulse-overlay { 0%,100% { opacity: 1; } 50% { opacity: 0.85; } }
+        .timer-shake { animation: shake 0.3s infinite; }
+        @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+        .toast { animation: slideIn 0.3s forwards; }
+        .toast-out { animation: slideOut 0.3s forwards; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes slideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
+        .result-banner { animation: fadeIn 0.3s; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
+        @media (max-width: 768px) {
+            .overlay-cell { width: 120px; height: 120px; }
+        }
+        @media (max-width: 480px) {
+            .overlay-cell { width: 90px; height: 90px; }
+        }
+        .tab-active { border-bottom: 3px solid #e11d48; color: #e11d48; }
+    </style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+  <script src="/_sdk/resizing_sdk.js" type="text/javascript"></script>
+ </head>
+ <body data-template-id="__page-root" class="w-full text-white">
+  <header data-template-id="header-section" class="canva-header sticky top-0 z-50 px-4 py-3 flex items-center justify-between" style="background:rgba(15,23,42,0.95);backdrop-filter:blur(8px);border-bottom:1px solid #334155;">
+   <h1 data-template-id="app-title" class="canva-text text-xl md:text-2xl font-bold"></h1>
+   <div class="flex gap-2">
+    <button id="btn-play" class="btn-primary text-white px-4 py-2 rounded-lg font-medium text-sm" data-template-id="play-button"></button> <button id="btn-manage" class="btn-secondary text-black px-4 py-2 rounded-lg font-medium text-sm" data-template-id="manage-button"></button>
+   </div>
+  </header>
+  <main class="w-full max-w-6xl mx-auto p-4">
+   <!-- GAME SCREEN -->
+   <section id="game-screen" class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+     <div class="flex items-center gap-4">
+      <span class="text-lg font-bold">Điểm: <span id="score" class="text-green-400">0</span></span> <span class="text-sm text-slate-400">Câu <span id="q-current">0</span>/<span id="q-total">0</span></span>
+     </div><select id="topic-select" class="bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 text-sm"> <option value="all">Tất cả chủ đề</option> </select>
+    </div>
+    <div id="game-area" class="card p-6 space-y-4">
+     <div id="game-idle" class="text-center py-12 space-y-4">
+      <p class="text-slate-400 text-lg">Chọn chủ đề và nhấn bắt đầu</p><button id="btn-start" class="btn-primary text-white px-8 py-3 rounded-lg font-bold text-lg">Bắt đầu</button>
+     </div>
+     <div id="game-playing" class="hidden space-y-4">
+      <div id="image-grid" class="flex flex-wrap justify-center gap-3"></div>
+      <div id="hint-area" class="text-center text-yellow-400 text-sm hidden"></div>
+      <div class="flex justify-center">
+       <button id="btn-reveal" class="bg-slate-600 hover:bg-slate-500 text-white px-4 py-2 rounded-lg text-sm flex items-center gap-2"> <i data-lucide="eye"></i> Mở 1 hình </button>
+      </div>
+      <div id="timer-display" class="text-center text-4xl font-bold">
+       60
+      </div>
+      <div id="result-banner" class="hidden text-center p-4 rounded-lg font-bold text-lg result-banner"></div>
+      <div id="answer-area" class="flex gap-2 max-w-lg mx-auto">
+       <input id="answer-input" type="text" placeholder="Nhập đáp án..." class="flex-1 bg-slate-700 border border-slate-600 rounded-lg px-4 py-3 text-lg focus:outline-none focus:border-pink-500"> <button id="btn-submit" class="btn-success text-white px-6 py-3 rounded-lg font-bold">Trả lời</button>
+      </div>
+      <div id="post-answer" class="hidden flex justify-center gap-3">
+       <button id="btn-next" class="btn-primary text-white px-6 py-3 rounded-lg font-bold">Câu tiếp theo</button>
+      </div>
+     </div>
+     <div id="game-end" class="hidden text-center py-8 space-y-4">
+      <h2 class="text-2xl font-bold text-green-400">Kết thúc!</h2>
+      <p class="text-lg">Tổng điểm: <span id="final-score" class="text-yellow-400 font-bold">0</span></p><button id="btn-replay" class="btn-primary text-white px-8 py-3 rounded-lg font-bold">Chơi lại</button>
+     </div>
+    </div>
+   </section><!-- MANAGE SCREEN -->
+   <section id="manage-screen" class="hidden space-y-4">
+    <div class="grid md:grid-cols-4 gap-4">
+     <div class="card p-4 space-y-3">
+      <h3 class="font-bold text-sm text-slate-400 uppercase">Thống kê</h3>
+      <p>Tổng câu hỏi: <span id="stat-total" class="font-bold text-pink-400">0</span></p>
+      <p>Số chủ đề: <span id="stat-topics" class="font-bold text-yellow-400">0</span></p><button id="btn-export" class="w-full bg-blue-600/50 hover:bg-blue-600 text-blue-200 px-3 py-2 rounded-lg text-sm mt-4 flex items-center justify-center gap-2"><i data-lucide="download"></i> Xuất file JSON</button><button id="btn-reset" class="w-full bg-red-900/50 hover:bg-red-800 text-red-300 px-3 py-2 rounded-lg text-sm mt-2">Reset mặc định</button>
+     </div>
+     <div class="md:col-span-3 card p-4 space-y-4">
+      <div class="flex gap-4 border-b border-slate-700">
+       <button id="tab-list" class="pb-2 font-medium tab-active">Danh sách</button> <button id="tab-form" class="pb-2 font-medium text-slate-400">Thêm/Sửa</button> <button id="tab-import" class="pb-2 font-medium text-slate-400">Nhập từ file</button>
+      </div>
+      <div id="panel-list">
+       <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+         <thead>
+          <tr class="text-left text-slate-400 border-b border-slate-700">
+           <th class="p-2">#</th>
+           <th class="p-2">Chủ đề</th>
+           <th class="p-2">Đáp án</th>
+           <th class="p-2">Hình</th>
+           <th class="p-2">Gợi ý</th>
+           <th class="p-2">Hành động</th>
+          </tr>
+         </thead>
+         <tbody id="q-table-body"></tbody>
+        </table>
+       </div>
+       <div id="empty-list" class="hidden text-center py-8 text-slate-500">
+        <p>Chưa có câu hỏi nào</p><button id="btn-add-first" class="btn-primary text-white px-4 py-2 rounded-lg mt-3 text-sm">Thêm câu đầu tiên</button>
+       </div>
+      </div>
+      <div id="panel-form" class="hidden space-y-4">
+       <input id="f-topic" type="text" placeholder="Chủ đề *" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2"> <input id="f-answer" type="text" placeholder="Đáp án chính *" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 uppercase"> <textarea id="f-accepts" rows="3" placeholder="Đáp án chấp nhận (mỗi dòng 1 đáp án) *" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2"></textarea> <input id="f-hint" type="text" placeholder="Gợi ý (tùy chọn)" class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2">
+       <div>
+        <label class="block text-sm text-slate-400 mb-2">Hình ảnh (2-6 hình) *</label>
+        <div id="image-previews" class="flex flex-wrap gap-2 mb-2"></div><input id="f-images" type="file" accept="image/*" multiple class="hidden"> <button id="btn-add-img" class="bg-slate-600 hover:bg-slate-500 text-white px-3 py-2 rounded-lg text-sm">+ Thêm hình</button>
+       </div>
+       <div class="flex gap-2">
+        <button id="btn-save-q" class="btn-success text-white px-6 py-2 rounded-lg font-bold">Lưu</button> <button id="btn-clear-form" class="bg-slate-600 text-white px-4 py-2 rounded-lg">Làm mới</button>
+       </div><input id="f-edit-id" type="hidden" value="">
+      </div>
+      <div id="panel-import" class="hidden space-y-4">
+       <div class="bg-blue-600/20 border border-blue-600 rounded-lg p-3 text-sm text-blue-300">
+        <p class="font-bold mb-1">📋 Hướng dẫn nhập từ file CSV/JSON:</p>
+        <p class="text-xs mb-2">CSV: topic,answer,accepts,hint,image_urls</p>
+        <p class="text-xs">JSON: [{"topic","answer","accepts":[...],"hint","images":[...]}]</p>
+       </div><textarea id="f-import-data" rows="6" placeholder="Dán nội dung CSV hoặc JSON tại đây..." class="w-full bg-slate-700 border border-slate-600 rounded-lg px-3 py-2 font-mono text-sm"></textarea>
+       <div class="flex gap-2">
+        <button id="btn-import" class="btn-success text-white px-6 py-2 rounded-lg font-bold">Nhập dữ liệu</button> <button id="btn-import-cancel" class="bg-slate-600 text-white px-4 py-2 rounded-lg">Hủy</button>
+       </div>
+      </div>
+     </div>
+    </div>
+   </section>
+  </main>
+  <div id="toast-container" class="fixed top-20 right-4 z-50 space-y-2"></div>
+  <script src="/_sdk/editing_sdk.js"></script>
+  <script>
+    lucide.createIcons();
+
+    const STORAGE_KEY = 'duoi_hinh_bat_chu_v2';
+
+    // Default questions with emoji SVG images
+    function createEmojiSvg(emoji, bg1, bg2) {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" style="stop-color:${bg1}"/><stop offset="100%" style="stop-color:${bg2}"/></linearGradient></defs><rect width="180" height="180" fill="url(#g)" rx="12"/><text x="90" y="110" font-size="80" text-anchor="middle">${emoji}</text></svg>`;
+        return 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svg)));
+    }
+
+    const DEFAULT_QUESTIONS = [
+        { id:'d1', topic:'Thành ngữ', answer:'NƯỚC ĐỔ ĐẦU VỊT', accepts:['nước đổ đầu vịt','nuoc do dau vit'], hint:'Nói mà người ta không nghe', images:[createEmojiSvg('💧','#3b82f6','#1d4ed8'),createEmojiSvg('🫗','#06b6d4','#0891b2'),createEmojiSvg('🦆','#eab308','#ca8a04')], created:Date.now() },
+        { id:'d2', topic:'Thành ngữ', answer:'CÓ CÔNG MÀI SẮT CÓ NGÀY NÊN KIM', accepts:['có công mài sắt có ngày nên kim','co cong mai sat co ngay nen kim'], hint:'Kiên trì sẽ thành công', images:[createEmojiSvg('👷','#f59e0b','#d97706'),createEmojiSvg('⚒️','#6b7280','#374151'),createEmojiSvg('🪡','#ec4899','#be185d')], created:Date.now() },
+        { id:'d3', topic:'Thành ngữ', answer:'THẢ MỒI BẮT BÓNG', accepts:['thả mồi bắt bóng','tha moi bat bong'], hint:'Bỏ cái nhỏ để được cái lớn', images:[createEmojiSvg('🎣','#10b981','#059669'),createEmojiSvg('🐟','#3b82f6','#2563eb'),createEmojiSvg('🖐️','#f97316','#ea580c'),createEmojiSvg('👻','#8b5cf6','#7c3aed')], created:Date.now() },
+        { id:'d4', topic:'Thành ngữ', answer:'NGƯU TẦM NGƯU MÃ TẦM MÃ', accepts:['ngưu tầm ngưu mã tầm mã','nguu tam nguu ma tam ma'], hint:'Cùng loại tìm đến nhau', images:[createEmojiSvg('🐂','#92400e','#78350f'),createEmojiSvg('🔍','#6366f1','#4f46e5'),createEmojiSvg('🐂','#a16207','#854d0e'),createEmojiSvg('🐴','#dc2626','#b91c1c'),createEmojiSvg('🔍','#6366f1','#4f46e5'),createEmojiSvg('🐴','#e11d48','#be123c')], created:Date.now() },
+        { id:'d5', topic:'Tục ngữ', answer:'THỬA RUỘNG CÔNG', accepts:['thửa ruộng công','thua ruong cong','thưa ruộng công'], hint:'Đất đai của cộng đồng', images:[createEmojiSvg('🌾','#16a34a','#15803d'),createEmojiSvg('🏞️','#84cc16','#65a30d'),createEmojiSvg('👥','#0ea5e9','#0284c7')], created:Date.now() }
+    ];
+
+    let questions = [];
+    let gameState = { playing: false, currentIdx: 0, score: 0, filtered: [], timer: null, timeLeft: 60, revealed: [] };
+
+    function loadData() {
+        const d = localStorage.getItem(STORAGE_KEY);
+        questions = d ? JSON.parse(d) : [...DEFAULT_QUESTIONS];
+        if (!d) saveData();
+    }
+    function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(questions)); }
+    function resetData() { questions = [...DEFAULT_QUESTIONS]; saveData(); toast('Đã reset về mặc định','success'); refreshAll(); }
+
+    function toast(msg, type='info') {
+        const c = document.getElementById('toast-container');
+        const t = document.createElement('div');
+        const bg = type==='success'?'bg-green-600':type==='error'?'bg-red-600':'bg-slate-700';
+        t.className = `toast ${bg} px-4 py-3 rounded-lg shadow-lg text-sm max-w-xs`;
+        t.textContent = msg;
+        c.appendChild(t);
+        setTimeout(()=>{ t.classList.add('toast-out'); setTimeout(()=>t.remove(),300); },3000);
+    }
+
+    // Navigation
+    function showScreen(s) {
+        document.getElementById('game-screen').classList.toggle('hidden', s!=='game');
+        document.getElementById('manage-screen').classList.toggle('hidden', s!=='manage');
+        if(s==='manage') renderManage();
+        if(s==='game') refreshTopics();
+    }
+
+    document.getElementById('btn-play').onclick = ()=>showScreen('game');
+    document.getElementById('btn-manage').onclick = ()=>showScreen('manage');
+
+    // GAME LOGIC
+    function refreshTopics() {
+        const sel = document.getElementById('topic-select');
+        const topics = [...new Set(questions.map(q=>q.topic))];
+        sel.innerHTML = '<option value="all">Tất cả chủ đề</option>' + topics.map(t=>`<option value="${t}">${t}</option>`).join('');
+    }
+
+    function startGame() {
+        const topic = document.getElementById('topic-select').value;
+        gameState.filtered = topic==='all' ? [...questions] : questions.filter(q=>q.topic===topic);
+        if(!gameState.filtered.length){ toast('Không có câu hỏi','error'); return; }
+        shuffle(gameState.filtered);
+        gameState.currentIdx = 0; gameState.score = 0; gameState.playing = true;
+        document.getElementById('score').textContent = '0';
+        showQuestion();
+    }
+
+    function shuffle(a){ for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} }
+
+    function showQuestion() {
+        const q = gameState.filtered[gameState.currentIdx];
+        document.getElementById('game-idle').classList.add('hidden');
+        document.getElementById('game-playing').classList.remove('hidden');
+        document.getElementById('game-end').classList.add('hidden');
+        document.getElementById('q-current').textContent = gameState.currentIdx+1;
+        document.getElementById('q-total').textContent = gameState.filtered.length;
+        document.getElementById('result-banner').classList.add('hidden');
+        document.getElementById('answer-area').classList.remove('hidden');
+        document.getElementById('post-answer').classList.add('hidden');
+        document.getElementById('answer-input').value = '';
+        document.getElementById('answer-input').focus();
+
+        const hint = document.getElementById('hint-area');
+        if(q.hint){ hint.textContent = '💡 Gợi ý: '+q.hint; hint.classList.remove('hidden'); }
+        else hint.classList.add('hidden');
+
+        gameState.revealed = [];
+        renderImages(q);
+        startTimer();
+    }
+
+    function renderImages(q) {
+        const grid = document.getElementById('image-grid');
+        grid.innerHTML = '';
+        q.images.forEach((src,i)=>{
+            const cell = document.createElement('div');
+            cell.className = 'overlay-cell';
+            cell.innerHTML = `<img src="${src}" alt="Hình ${i+1}"><div class="overlay-cover" data-idx="${i}"><span class="text-4xl">❓</span></div>`;
+            cell.querySelector('.overlay-cover').onclick = ()=> revealImage(i);
+            grid.appendChild(cell);
+        });
+    }
+
+    function revealImage(idx) {
+        if(gameState.revealed.includes(idx)) return;
+        gameState.revealed.push(idx);
+        const covers = document.querySelectorAll('#image-grid .overlay-cover');
+        if(covers[idx]) covers[idx].classList.add('revealed');
+    }
+
+    document.getElementById('btn-reveal').onclick = ()=>{
+        const q = gameState.filtered[gameState.currentIdx];
+        const unrevealed = [];
+        for(let i=0;i<q.images.length;i++) if(!gameState.revealed.includes(i)) unrevealed.push(i);
+        if(unrevealed.length) revealImage(unrevealed[Math.floor(Math.random()*unrevealed.length)]);
+    };
+
+    function startTimer() {
+        clearInterval(gameState.timer);
+        gameState.timeLeft = 60;
+        const display = document.getElementById('timer-display');
+        display.className = 'text-center text-4xl font-bold';
+        updateTimerDisplay();
+        gameState.timer = setInterval(()=>{
+            gameState.timeLeft--;
+            updateTimerDisplay();
+            if(gameState.timeLeft<=0){ clearInterval(gameState.timer); timeUp(); }
+        },1000);
+    }
+
+    function updateTimerDisplay() {
+        const d = document.getElementById('timer-display');
+        d.textContent = gameState.timeLeft;
+        if(gameState.timeLeft<=5){ d.className='text-center text-4xl font-bold text-red-500 timer-shake'; }
+        else if(gameState.timeLeft<=10){ d.className='text-center text-4xl font-bold text-yellow-400'; }
+        else { d.className='text-center text-4xl font-bold text-white'; }
+    }
+
+    function timeUp() { showResult(false, 'Hết giờ!'); }
+
+    function submitAnswer() {
+        const input = document.getElementById('answer-input').value.trim();
+        if(!input) return;
+        clearInterval(gameState.timer);
+        const q = gameState.filtered[gameState.currentIdx];
+        const allAnswers = [q.answer, ...q.accepts].map(a=>a.toLowerCase().trim());
+        const correct = allAnswers.includes(input.toLowerCase().trim());
+        if(correct) gameState.score += 10;
+        document.getElementById('score').textContent = gameState.score;
+        showResult(correct, correct?'Chính xác! +10 điểm':'Sai rồi! Đáp án: '+q.answer);
+    }
+
+    function showResult(correct, msg) {
+        // Reveal all images
+        document.querySelectorAll('#image-grid .overlay-cover').forEach(c=>c.classList.add('revealed'));
+        const banner = document.getElementById('result-banner');
+        banner.classList.remove('hidden');
+        banner.className = `result-banner text-center p-4 rounded-lg font-bold text-lg ${correct?'bg-green-600/30 text-green-400':'bg-red-600/30 text-red-400'}`;
+        banner.textContent = msg;
+        document.getElementById('answer-area').classList.add('hidden');
+        document.getElementById('post-answer').classList.remove('hidden');
+    }
+
+    document.getElementById('btn-next').onclick = ()=>{
+        gameState.currentIdx++;
+        if(gameState.currentIdx >= gameState.filtered.length) endGame();
+        else showQuestion();
+    };
+
+    function endGame() {
+        document.getElementById('game-playing').classList.add('hidden');
+        document.getElementById('game-end').classList.remove('hidden');
+        document.getElementById('final-score').textContent = gameState.score;
+    }
+
+    document.getElementById('btn-start').onclick = startGame;
+    document.getElementById('btn-replay').onclick = startGame;
+    document.getElementById('btn-submit').onclick = submitAnswer;
+    document.getElementById('answer-input').addEventListener('keydown',e=>{ if(e.key==='Enter') submitAnswer(); });
+
+    // MANAGE
+    function renderManage() {
+        document.getElementById('stat-total').textContent = questions.length;
+        document.getElementById('stat-topics').textContent = [...new Set(questions.map(q=>q.topic))].length;
+        renderTable();
+    }
+
+    function renderTable() {
+        const body = document.getElementById('q-table-body');
+        const empty = document.getElementById('empty-list');
+        if(!questions.length){ body.innerHTML=''; empty.classList.remove('hidden'); return; }
+        empty.classList.add('hidden');
+        body.innerHTML = questions.map((q,i)=>`<tr class="border-b border-slate-700/50"><td class="p-2">${i+1}</td><td class="p-2">${q.topic}</td><td class="p-2 font-medium">${q.answer}</td><td class="p-2">${q.images.length}</td><td class="p-2 text-slate-400">${q.hint||'-'}</td><td class="p-2 space-x-1"><button onclick="editQ('${q.id}')" class="text-blue-400 hover:text-blue-300 text-xs">Sửa</button><button onclick="deleteQ('${q.id}')" class="text-red-400 hover:text-red-300 text-xs">Xóa</button></td></tr>`).join('');
+    }
+
+    window.deleteQ = (id)=>{
+        questions = questions.filter(q=>q.id!==id); saveData(); renderManage(); toast('Đã xóa','success');
+    };
+
+    window.editQ = (id)=>{
+        const q = questions.find(x=>x.id===id); if(!q) return;
+        switchTab('form');
+        document.getElementById('f-edit-id').value = q.id;
+        document.getElementById('f-topic').value = q.topic;
+        document.getElementById('f-answer').value = q.answer;
+        document.getElementById('f-accepts').value = q.accepts.join('\n');
+        document.getElementById('f-hint').value = q.hint||'';
+        formImages = [...q.images];
+        renderFormImages();
+    };
+
+    let formImages = [];
+
+    function renderFormImages() {
+        const c = document.getElementById('image-previews');
+        c.innerHTML = formImages.map((src,i)=>`<div class="relative w-16 h-16 rounded overflow-hidden border border-slate-600"><img src="${src}" class="w-full h-full object-cover"><button onclick="removeFormImg(${i})" class="absolute top-0 right-0 bg-red-600 text-white text-xs w-4 h-4 flex items-center justify-center rounded-bl">×</button></div>`).join('');
+    }
+    window.removeFormImg = (i)=>{ formImages.splice(i,1); renderFormImages(); };
+
+    document.getElementById('btn-add-img').onclick = ()=>{
+        if(formImages.length>=6){ toast('Tối đa 6 hình','error'); return; }
+        document.getElementById('f-images').click();
+    };
+
+    document.getElementById('f-images').onchange = async (e)=>{
+        const files = [...e.target.files];
+        for(const f of files){
+            if(!f.type.startsWith('image/')){ toast('Chỉ chấp nhận file hình ảnh','error'); continue; }
+            if(formImages.length>=6) break;
+            const data = await processImage(f);
+            formImages.push(data);
+        }
+        renderFormImages();
+        e.target.value='';
+    };
+
+    function processImage(file) {
+        return new Promise(resolve=>{
+            const reader = new FileReader();
+            reader.onload = (e)=>{
+                const img = new Image();
+                img.onload = ()=>{
+                    if(file.size > 1.5*1024*1024 || img.width > 800){
+                        const canvas = document.createElement('canvas');
+                        const scale = Math.min(800/img.width, 1);
+                        canvas.width = img.width*scale; canvas.height = img.height*scale;
+                        canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+                        resolve(canvas.toDataURL('image/jpeg',0.8));
+                    } else { resolve(e.target.result); }
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    document.getElementById('btn-save-q').onclick = ()=>{
+        const topic = document.getElementById('f-topic').value.trim();
+        const answer = document.getElementById('f-answer').value.trim().toUpperCase();
+        const accepts = document.getElementById('f-accepts').value.trim().split('\n').map(s=>s.trim()).filter(Boolean);
+        const hint = document.getElementById('f-hint').value.trim();
+        if(!topic||!answer||!accepts.length){ toast('Vui lòng nhập đầy đủ thông tin bắt buộc','error'); return; }
+        if(formImages.length<2||formImages.length>6){ toast('Cần 2-6 hình ảnh','error'); return; }
+
+        const editId = document.getElementById('f-edit-id').value;
+        if(editId){
+            const idx = questions.findIndex(q=>q.id===editId);
+            if(idx>=0) questions[idx] = {...questions[idx], topic, answer, accepts, hint, images:formImages};
+        } else {
+            questions.push({ id:'q'+Date.now(), topic, answer, accepts, hint, images:formImages, created:Date.now() });
+        }
+        saveData(); clearForm(); renderManage(); toast('Đã lưu','success'); switchTab('list');
+    };
+
+    function clearForm() {
+        document.getElementById('f-edit-id').value='';
+        document.getElementById('f-topic').value='';
+        document.getElementById('f-answer').value='';
+        document.getElementById('f-accepts').value='';
+        document.getElementById('f-hint').value='';
+        formImages=[]; renderFormImages();
+    }
+    document.getElementById('btn-clear-form').onclick = clearForm;
+
+    function switchTab(t) {
+        document.getElementById('tab-list').classList.toggle('tab-active',t==='list');
+        document.getElementById('tab-list').classList.toggle('text-slate-400',t!=='list');
+        document.getElementById('tab-form').classList.toggle('tab-active',t==='form');
+        document.getElementById('tab-form').classList.toggle('text-slate-400',t!=='form');
+        document.getElementById('tab-import').classList.toggle('tab-active',t==='import');
+        document.getElementById('tab-import').classList.toggle('text-slate-400',t!=='import');
+        document.getElementById('panel-list').classList.toggle('hidden',t!=='list');
+        document.getElementById('panel-form').classList.toggle('hidden',t!=='form');
+        document.getElementById('panel-import').classList.toggle('hidden',t!=='import');
+    }
+    document.getElementById('tab-list').onclick = ()=>switchTab('list');
+    document.getElementById('tab-form').onclick = ()=>switchTab('form');
+    document.getElementById('tab-import').onclick = ()=>switchTab('import');
+    document.getElementById('btn-add-first').onclick = ()=>switchTab('form');
+    document.getElementById('btn-reset').onclick = resetData;
+
+    document.getElementById('f-answer').addEventListener('input',function(){ this.value=this.value.toUpperCase(); });
+
+    // EXPORT LOGIC
+    function exportJSON() {
+        if(!questions.length){ toast('Chưa có câu hỏi nào để xuất','error'); return; }
+        const dataStr = JSON.stringify(questions, null, 2);
+        const blob = new Blob([dataStr], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const pad = n => String(n).padStart(2,'0');
+        const now = new Date();
+        const stamp = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`;
+        a.href = url;
+        a.download = `ngan-hang-cau-hoi_${stamp}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        toast(`Đã xuất ${questions.length} câu hỏi ra file JSON`,'success');
+    }
+    document.getElementById('btn-export').onclick = exportJSON;
+
+    // IMPORT LOGIC
+    function parseImportData(text) {
+        text = text.trim();
+        if(text.startsWith('[')){
+            // JSON format
+            try {
+                const data = JSON.parse(text);
+                if(!Array.isArray(data)) throw new Error('Root must be array');
+                return data.map((item,i)=>{
+                    if(!item.topic || !item.answer || !item.images || !Array.isArray(item.images) || item.images.length < 2) {
+                        throw new Error(`Row ${i+1}: topic, answer, images (array of 2-6) required`);
+                    }
+                    return {
+                        topic: String(item.topic).trim(),
+                        answer: String(item.answer).trim().toUpperCase(),
+                        accepts: (Array.isArray(item.accepts) ? item.accepts : []).map(a=>String(a).trim().toUpperCase()).filter(Boolean),
+                        hint: item.hint ? String(item.hint).trim() : '',
+                        images: item.images.slice(0,6)
+                    };
+                });
+            } catch(e) { throw new Error('JSON format error: '+e.message); }
+        } else {
+            // CSV format
+            const lines = text.split('\n').map(l=>l.trim()).filter(Boolean);
+            if(lines.length < 2) throw new Error('CSV requires header + data rows');
+            const header = lines[0].split(',').map(h=>h.trim().toLowerCase());
+            const topicIdx = header.indexOf('topic');
+            const answerIdx = header.indexOf('answer');
+            const acceptsIdx = header.indexOf('accepts');
+            const hintIdx = header.indexOf('hint');
+            const urlsIdx = header.indexOf('image_urls');
+            if(topicIdx === -1 || answerIdx === -1 || urlsIdx === -1) 
+                throw new Error('CSV missing: topic, answer, image_urls');
+            
+            return lines.slice(1).map((line,rowNum)=>{
+                const cols = line.split(',').map(c=>c.trim());
+                const images = (cols[urlsIdx]||'').split('|').map(u=>u.trim()).filter(Boolean);
+                if(images.length < 2) throw new Error(`Row ${rowNum+2}: need 2+ image URLs separated by |`);
+                const accepts = (cols[acceptsIdx]||'').split('|').map(a=>a.trim()).filter(Boolean);
+                return {
+                    topic: cols[topicIdx],
+                    answer: cols[answerIdx].toUpperCase(),
+                    accepts: accepts.length ? accepts : [cols[answerIdx].toUpperCase()],
+                    hint: hintIdx >= 0 ? cols[hintIdx] : '',
+                    images: images.slice(0,6)
+                };
+            });
+        }
+    }
+
+    document.getElementById('btn-import').onclick = async ()=>{
+        const data = document.getElementById('f-import-data').value.trim();
+        if(!data){ toast('Dán dữ liệu trước','error'); return; }
+        try {
+            const parsed = parseImportData(data);
+            let added = 0;
+            for(const item of parsed){
+                questions.push({
+                    id: 'q'+Date.now()+'_'+Math.random().toString(36).substr(2,9),
+                    topic: item.topic,
+                    answer: item.answer,
+                    accepts: item.accepts,
+                    hint: item.hint,
+                    images: item.images,
+                    created: Date.now()
+                });
+                added++;
+            }
+            saveData(); 
+            document.getElementById('f-import-data').value = '';
+            renderManage(); 
+            switchTab('list');
+            toast(`Thêm thành công ${added} câu hỏi`,'success');
+        } catch(e) {
+            toast(`Lỗi: ${e.message}`,'error');
+        }
+    };
+
+    document.getElementById('btn-import-cancel').onclick = ()=>{
+        document.getElementById('f-import-data').value = '';
+        switchTab('list');
+    };
+
+    function refreshAll(){ refreshTopics(); renderManage(); }
+
+    loadData();
+    showScreen('game');
+    refreshAll();
+    </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a0d29cdde0165df9',t:'MTc4MTcwNTE2NC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
